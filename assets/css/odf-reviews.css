@@ -7,7 +7,6 @@
 	display: flex;
 	align-items: stretch;
 	gap: 20px;
-	font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 	color: #ffffff;
 	box-sizing: border-box;
 }
@@ -216,17 +215,133 @@
    Responsive
    ========================================================================== */
 
-@media (max-width: 768px) {
-	.odf-reviews__carousel {
-		flex-direction: column;
+/* --- Tablet (769px – 1024px) --- */
+@media (min-width: 769px) and (max-width: 1024px) {
+	.odf-reviews__card--summary {
+		flex: 0 0 280px;
+		width: 280px;
+		padding: 20px 20px 24px;
 	}
 
-	.odf-reviews__card--summary {
-		flex: 0 0 auto;
-		width: 100%;
+	.odf-reviews__rating-score {
+		font-size: 96px;
+	}
+
+	.odf-reviews__rating-label {
+		font-size: 18px;
+	}
+
+	.odf-reviews__brand {
+		font-size: 20px;
+	}
+
+	.odf-reviews__tagline {
+		font-size: 14px;
+	}
+
+	.odf-reviews__slider .swiper-slide {
+		width: 300px;
 	}
 
 	.odf-reviews__card--review {
-		padding: 24px 22px;
+		min-height: 400px;
+		padding: 24px 18px;
+	}
+
+	.odf-reviews__name {
+		font-size: 20px;
+	}
+
+	.odf-reviews__text {
+		font-size: 20px;
+	}
+
+	.odf-reviews__avatar {
+		width: 50px;
+		height: 50px;
+		font-size: 14px;
+	}
+}
+
+/* --- Mobile (≤768px) --- */
+@media (max-width: 768px) {
+	.odf-reviews__carousel {
+		flex-direction: column;
+		gap: 12px;
+	}
+
+	/* Summary card: compact for mobile */
+	.odf-reviews__card--summary {
+		flex: 0 0 auto;
+		width: 100%;
+		padding: 16px 20px 20px;
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 16px;
+	}
+
+	.odf-reviews__rating-score {
+		font-size: 56px;
+		line-height: 1;
+	}
+
+	.odf-reviews__rating-label {
+		font-size: 16px;
+		margin-top: 0;
+	}
+
+	.odf-reviews__summary-stars {
+		padding-top: 0;
+		margin-top: 100px;
+		width: 100%;
+	}
+
+	.odf-reviews__brand {
+		margin-top: 4px;
+		font-size: 18px;
+	}
+
+	.odf-reviews__tagline {
+		font-size: 14px;
+	}
+
+	/* Slider: full width */
+	.odf-reviews__slider {
+		width: 100%;
+		flex: none;
+	}
+
+	.odf-reviews__slider .swiper-slide {
+		width: 75vw;
+	}
+
+	.odf-reviews__slider::before {
+		display: none;
+	}
+
+	.odf-reviews__card--review {
+		padding: 20px 16px;
+		min-height: auto;
+	}
+
+	/* Reviewer header */
+	.odf-reviews__avatar {
+		width: 44px;
+		height: 44px;
+		font-size: 13px;
+	}
+
+	.odf-reviews__name {
+		font-size: 18px;
+	}
+
+	.odf-reviews__time {
+		font-size: 12px;
+	}
+
+	/* Review text */
+	.odf-reviews__text {
+		font-size: 18px;
 	}
 }

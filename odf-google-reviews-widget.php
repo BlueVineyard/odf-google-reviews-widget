@@ -3,7 +3,7 @@
  * Plugin Name: ODF Google Reviews Widget
  * Plugin URI:  https://opengate.films
  * Description: A "Words of Trust" Google Reviews carousel widget for Open Gate Films.
- * Version:     1.1.0
+ * Version:     2.0.0
  * Author:      Blue Vineyard
  * Author URI:  https://bluevineyard.com
  * License:     GPL-2.0+
@@ -15,10 +15,49 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 define( 'ODF_REVIEWS_URL', plugin_dir_url( __FILE__ ) );
-define( 'ODF_REVIEWS_VERSION', '1.1.0' );
+define( 'ODF_REVIEWS_PATH', plugin_dir_path( __FILE__ ) );
+define( 'ODF_REVIEWS_VERSION', '2.0.0' );
+
+// Includes.
+require_once ODF_REVIEWS_PATH . 'includes/class-odf-reviews-cpt.php';
+require_once ODF_REVIEWS_PATH . 'includes/class-odf-reviews-api.php';
+require_once ODF_REVIEWS_PATH . 'includes/class-odf-reviews-sync.php';
+require_once ODF_REVIEWS_PATH . 'includes/class-odf-reviews-admin.php';
 
 /**
- * Register plugin assets.
+ * Initialize plugin classes.
+ */
+function odf_reviews_init() {
+	$api  = new ODF_Reviews_API();
+	$cpt  = new ODF_Reviews_CPT();
+	$sync = new ODF_Reviews_Sync( $api );
+
+	if ( is_admin() ) {
+		new ODF_Reviews_Admin( $api, $sync );
+	}
+}
+add_action( 'plugins_loaded', 'odf_reviews_init' );
+
+/**
+ * Activation: flush rewrite rules for CPT.
+ */
+function odf_reviews_activate() {
+	$cpt = new ODF_Reviews_CPT();
+	$cpt->register_post_type();
+	flush_rewrite_rules();
+}
+register_activation_hook( __FILE__, 'odf_reviews_activate' );
+
+/**
+ * Deactivation: clear cron schedule.
+ */
+function odf_reviews_deactivate() {
+	wp_clear_scheduled_hook( 'odf_reviews_daily_sync' );
+}
+register_deactivation_hook( __FILE__, 'odf_reviews_deactivate' );
+
+/**
+ * Register frontend assets.
  */
 function odf_reviews_register_assets() {
 	wp_register_style(
@@ -39,123 +78,164 @@ function odf_reviews_register_assets() {
 add_action( 'wp_enqueue_scripts', 'odf_reviews_register_assets' );
 
 /**
- * Enqueue Swiper if not already loaded by another plugin/theme.
+ * Enqueue Swiper if not already loaded.
  */
 function odf_reviews_enqueue_swiper() {
-	// --- Swiper CSS ---
 	if ( ! wp_style_is( 'swiper', 'registered' ) && ! wp_style_is( 'swiper', 'enqueued' ) ) {
-		wp_enqueue_style(
-			'swiper',
-			'https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css',
-			array(),
-			'11.0.0'
-		);
-	} else {
-		if ( ! wp_style_is( 'swiper', 'enqueued' ) ) {
-			wp_enqueue_style( 'swiper' );
-		}
+		wp_enqueue_style( 'swiper', 'https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css', array(), '11.0.0' );
+	} elseif ( ! wp_style_is( 'swiper', 'enqueued' ) ) {
+		wp_enqueue_style( 'swiper' );
 	}
 
-	// --- Swiper JS ---
 	if ( ! wp_script_is( 'swiper', 'registered' ) && ! wp_script_is( 'swiper', 'enqueued' ) ) {
-		wp_enqueue_script(
-			'swiper',
-			'https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js',
-			array(),
-			'11.0.0',
-			true
-		);
-	} else {
-		if ( ! wp_script_is( 'swiper', 'enqueued' ) ) {
-			wp_enqueue_script( 'swiper' );
-		}
+		wp_enqueue_script( 'swiper', 'https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js', array(), '11.0.0', true );
+	} elseif ( ! wp_script_is( 'swiper', 'enqueued' ) ) {
+		wp_enqueue_script( 'swiper' );
 	}
 }
 
 /**
- * Return dummy review data.
+ * Get reviews from CPT.
+ */
+function odf_get_reviews_from_cpt() {
+	$query = new WP_Query( array(
+		'post_type'      => 'odf_review',
+		'post_status'    => 'publish',
+		'posts_per_page' => 20,
+		'meta_key'       => '_odf_review_date',
+		'orderby'        => 'meta_value',
+		'order'          => 'DESC',
+	) );
+
+	$reviews = array();
+	if ( $query->have_posts() ) {
+		while ( $query->have_posts() ) {
+			$query->the_post();
+			$name     = get_the_title();
+			$initials = '';
+			$parts    = explode( ' ', $name );
+			foreach ( $parts as $part ) {
+				if ( ! empty( $part ) ) {
+					$initials .= strtoupper( $part[0] );
+				}
+			}
+
+			$review_date = get_post_meta( get_the_ID(), '_odf_review_date', true );
+			$time_ago    = '';
+			if ( $review_date ) {
+				$time_ago = human_time_diff( strtotime( $review_date ), current_time( 'timestamp' ) ) . ' ago';
+			}
+
+			$reviews[] = array(
+				'name'     => $name,
+				'role'     => '',
+				'avatar'   => $initials,
+				'photo'    => get_post_meta( get_the_ID(), '_odf_review_photo', true ),
+				'rating'   => (int) get_post_meta( get_the_ID(), '_odf_review_rating', true ),
+				'time_ago' => $time_ago,
+				'text'     => get_the_content(),
+			);
+		}
+		wp_reset_postdata();
+	}
+
+	return $reviews;
+}
+
+/**
+ * Get dummy reviews for testing.
  */
 function odf_get_dummy_reviews() {
 	return array(
 		array(
 			'name'     => 'Sarah Mitchell',
-			'role'     => 'Executive Producer',
+			'role'     => '',
 			'avatar'   => 'SM',
-			'rating'   => 5,
-			'time_ago' => 'a month ago',
-			'text'     => 'Amazing team to work with. The quality of the final video exceeded every expectation.',
-		),
-		array(
-			'name'     => 'James Rodriguez',
-			'role'     => 'Creative Director',
-			'avatar'   => 'JR',
+			'photo'    => '',
 			'rating'   => 5,
 			'time_ago' => '2 weeks ago',
-			'text'     => 'Open Gate Films delivered an exceptional brand film that truly captured our company vision. Highly recommend their services.',
+			'text'     => 'Absolutely outstanding work! The team captured every moment beautifully. The final product exceeded all our expectations and delivered a powerful story.',
+		),
+		array(
+			'name'     => 'James Thompson',
+			'role'     => '',
+			'avatar'   => 'JT',
+			'photo'    => '',
+			'rating'   => 5,
+			'time_ago' => '1 month ago',
+			'text'     => 'Professional, creative, and incredibly talented. They understood our vision from day one and brought it to life in ways we never imagined possible.',
 		),
 		array(
 			'name'     => 'Emily Chen',
-			'role'     => 'Brand Manager',
+			'role'     => '',
 			'avatar'   => 'EC',
+			'photo'    => '',
+			'rating'   => 5,
+			'time_ago' => '1 month ago',
+			'text'     => 'From pre-production to the final edit, every step was handled with care and precision. The attention to detail is remarkable. Highly recommended!',
+		),
+		array(
+			'name'     => 'David Rodriguez',
+			'role'     => '',
+			'avatar'   => 'DR',
+			'photo'    => '',
+			'rating'   => 4,
+			'time_ago' => '2 months ago',
+			'text'     => 'Great experience working with the team. They were responsive, professional, and delivered a high-quality production that our audience loved.',
+		),
+		array(
+			'name'     => 'Olivia Parker',
+			'role'     => '',
+			'avatar'   => 'OP',
+			'photo'    => '',
+			'rating'   => 5,
+			'time_ago' => '2 months ago',
+			'text'     => 'We have worked with many production companies, but none compare. Their storytelling ability is second to none. A truly world-class team.',
+		),
+		array(
+			'name'     => 'Michael Foster',
+			'role'     => '',
+			'avatar'   => 'MF',
+			'photo'    => '',
 			'rating'   => 5,
 			'time_ago' => '3 months ago',
-			'text'     => 'Professional from start to finish. The storytelling in our promotional video was phenomenal.',
+			'text'     => 'Incredible cinematic quality. The production value was phenomenal and the team was an absolute pleasure to work with from start to finish.',
 		),
 		array(
-			'name'     => 'Michael Thompson',
-			'role'     => 'Marketing Director',
-			'avatar'   => 'MT',
-			'rating'   => 5,
-			'time_ago' => 'a month ago',
-			'text'     => 'They understood our brief perfectly and delivered a stunning video that elevated our entire campaign.',
-		),
-		array(
-			'name'     => 'Rachel Foster',
-			'role'     => 'CEO, Luxe Brands',
-			'avatar'   => 'RF',
-			'rating'   => 4,
-			'time_ago' => '2 months ago',
-			'text'     => 'Great production value and attention to detail. The team was responsive and easy to collaborate with throughout the project.',
-		),
-		array(
-			'name'     => 'David Okafor',
-			'role'     => 'Head of Content',
-			'avatar'   => 'DO',
-			'rating'   => 5,
-			'time_ago' => '3 weeks ago',
-			'text'     => 'Incredible cinematic quality. Our documentary series looked like a Netflix production thanks to their expertise.',
-		),
-		array(
-			'name'     => 'Anna Petrova',
-			'role'     => 'Communications Lead',
+			'name'     => 'Aisha Patel',
+			'role'     => '',
 			'avatar'   => 'AP',
+			'photo'    => '',
 			'rating'   => 5,
-			'time_ago' => 'a month ago',
-			'text'     => 'Working with Open Gate Films was a game-changer for our brand. Every frame was thoughtfully crafted.',
+			'time_ago' => '3 months ago',
+			'text'     => 'They took our brand story and turned it into something truly magical. The feedback from our clients has been overwhelmingly positive.',
 		),
 		array(
-			'name'     => 'Chris Walker',
-			'role'     => 'VP of Marketing',
-			'avatar'   => 'CW',
+			'name'     => 'Chris Lawson',
+			'role'     => '',
+			'avatar'   => 'CL',
+			'photo'    => '',
+			'rating'   => 4,
+			'time_ago' => '4 months ago',
+			'text'     => 'Very professional team with a clear creative vision. Communication was excellent throughout the project. Would definitely work with them again.',
+		),
+		array(
+			'name'     => 'Natalie Brooks',
+			'role'     => '',
+			'avatar'   => 'NB',
+			'photo'    => '',
 			'rating'   => 5,
 			'time_ago' => '5 months ago',
-			'text'     => 'The team went above and beyond to deliver a video that perfectly represented our brand story. Outstanding work.',
+			'text'     => 'The documentary they produced for us was powerful, emotional, and beautifully crafted. It has already won two festival awards. Thank you!',
 		),
 		array(
-			'name'     => 'Priya Sharma',
-			'role'     => 'Event Coordinator',
-			'avatar'   => 'PS',
-			'rating'   => 4,
-			'time_ago' => '2 months ago',
-			'text'     => 'They captured our corporate event beautifully. The highlight reel was polished and engaging.',
-		),
-		array(
-			'name'     => 'Lucas Bennett',
-			'role'     => 'Startup Founder',
-			'avatar'   => 'LB',
+			'name'     => 'Liam O\'Connor',
+			'role'     => '',
+			'avatar'   => 'LO',
+			'photo'    => '',
 			'rating'   => 5,
-			'time_ago' => 'a week ago',
-			'text'     => 'Best investment we made for our launch. The pitch video helped us secure our Series A funding. Absolute legends.',
+			'time_ago' => '6 months ago',
+			'text'     => 'Exceptional quality and a seamless production process. The team went above and beyond to make sure we were happy with every frame.',
 		),
 	);
 }
@@ -164,14 +244,25 @@ function odf_get_dummy_reviews() {
  * Render the Google Reviews carousel.
  */
 function odf_render_google_reviews() {
-	// Enqueue Swiper (with duplicate check).
 	odf_reviews_enqueue_swiper();
-
-	// Enqueue plugin assets.
 	wp_enqueue_style( 'odf-reviews-style' );
 	wp_enqueue_script( 'odf-reviews-script' );
 
-	$reviews = odf_get_dummy_reviews();
+	$reviews = odf_get_reviews_from_cpt();
+
+	if ( empty( $reviews ) ) {
+		$options = get_option( 'odf_reviews_options', array() );
+		if ( ! empty( $options['enable_dummy'] ) ) {
+			$reviews = odf_get_dummy_reviews();
+		}
+	}
+
+	if ( empty( $reviews ) ) {
+		return '';
+	}
+
+	$options       = get_option( 'odf_reviews_options', array() );
+	$business_name = ! empty( $options['business_name'] ) ? $options['business_name'] : 'Open Gate Films';
 
 	$avatar_colors = array(
 		'#4F46E5', '#7C3AED', '#DB2777', '#EA580C',
@@ -206,7 +297,7 @@ function odf_render_google_reviews() {
 				}
 				?>
 			</div>
-			<div class="odf-reviews__brand">Open Gate Films</div>
+			<div class="odf-reviews__brand"><?php echo esc_html( $business_name ); ?></div>
 			<div class="odf-reviews__tagline">Trusted by clients Worldwide</div>
 		</div>
 
@@ -217,12 +308,18 @@ function odf_render_google_reviews() {
 					<div class="swiper-slide">
 						<div class="odf-reviews__card odf-reviews__card--review">
 							<div class="odf-reviews__reviewer">
-								<div class="odf-reviews__avatar" style="background-color: <?php echo esc_attr( $avatar_colors[ $index % count( $avatar_colors ) ] ); ?>">
-									<?php echo esc_html( $review['avatar'] ); ?>
-								</div>
+								<?php if ( ! empty( $review['photo'] ) ) : ?>
+									<img src="<?php echo esc_url( $review['photo'] ); ?>" alt="" class="odf-reviews__avatar" style="object-fit:cover;">
+								<?php else : ?>
+									<div class="odf-reviews__avatar" style="background-color: <?php echo esc_attr( $avatar_colors[ $index % count( $avatar_colors ) ] ); ?>">
+										<?php echo esc_html( $review['avatar'] ); ?>
+									</div>
+								<?php endif; ?>
 								<div class="odf-reviews__reviewer-info">
 									<span class="odf-reviews__name"><?php echo esc_html( $review['name'] ); ?></span>
-									<span class="odf-reviews__role"><?php echo esc_html( $review['role'] ); ?></span>
+									<?php if ( ! empty( $review['role'] ) ) : ?>
+										<span class="odf-reviews__role"><?php echo esc_html( $review['role'] ); ?></span>
+									<?php endif; ?>
 								</div>
 								<span class="odf-reviews__time"><?php echo esc_html( $review['time_ago'] ); ?></span>
 							</div>
