@@ -261,8 +261,9 @@ function odf_render_google_reviews() {
 		return '';
 	}
 
-	$options       = get_option( 'odf_reviews_options', array() );
-	$business_name = ! empty( $options['business_name'] ) ? $options['business_name'] : 'Open Gate Films';
+	$options        = get_option( 'odf_reviews_options', array() );
+	$business_name  = ! empty( $options['business_name'] ) ? $options['business_name'] : 'Open Gate Films';
+	$read_more_limit = isset( $options['read_more_limit'] ) ? (int) $options['read_more_limit'] : 150;
 
 	$avatar_colors = array(
 		'#4F46E5', '#7C3AED', '#DB2777', '#EA580C',
@@ -329,7 +330,21 @@ function odf_render_google_reviews() {
 								<?php endfor; ?>
 							</div>
 							<blockquote class="odf-reviews__text">
-								&ldquo;<?php echo esc_html( $review['text'] ); ?>&rdquo;
+								<?php
+								$text = $review['text'];
+								if ( $read_more_limit > 0 && mb_strlen( $text ) > $read_more_limit ) :
+									$truncated = mb_substr( $text, 0, $read_more_limit );
+									// Avoid cutting mid-word.
+									$last_space = mb_strrpos( $truncated, ' ' );
+									if ( $last_space ) {
+										$truncated = mb_substr( $truncated, 0, $last_space );
+									}
+								?>
+									&ldquo;<span class="odf-reviews__text-truncated"><?php echo esc_html( $truncated ); ?>&hellip;</span><span class="odf-reviews__text-full" style="display:none;"><?php echo esc_html( $text ); ?></span>&rdquo;
+									<span class="odf-reviews__read-more">Read more</span>
+								<?php else : ?>
+									&ldquo;<?php echo esc_html( $text ); ?>&rdquo;
+								<?php endif; ?>
 							</blockquote>
 						</div>
 					</div>

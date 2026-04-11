@@ -211,6 +211,18 @@
 	line-height: 120%;
 }
 
+/* --- Read More Toggle --- */
+.odf-reviews__read-more {
+	display: inline;
+	color: #FBBF24;
+	cursor: pointer;
+	font-family: Mona Sans, sans-serif;
+	font-weight: 500;
+	font-size: 16px;
+	line-height: 120%;
+	margin-top: 8px;
+}
+
 /* ==========================================================================
    Responsive
    ========================================================================== */

@@ -179,6 +179,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 				</td>
 			</tr>
 			<tr>
+				<th><label for="odf_read_more_limit">Read More Limit</label></th>
+				<td>
+					<input type="number" id="odf_read_more_limit" name="odf_reviews_options[read_more_limit]"
+						value="<?php echo esc_attr( $options['read_more_limit'] ?? 150 ); ?>" class="small-text" min="0" step="1">
+					<span>characters</span>
+					<p class="description">Truncate review text after this many characters with a "Read more" toggle. Set to 0 to disable.</p>
+				</td>
+			</tr>
+			<tr>
 				<th><label for="odf_enable_dummy">Demo Reviews</label></th>
 				<td>
 					<label>

@@ -55,6 +55,7 @@ class ODF_Reviews_Admin {
 		$sanitized['business_name']        = sanitize_text_field( $input['business_name'] ?? '' );
 		$sanitized['google_reviews_url']   = esc_url_raw( $input['google_reviews_url'] ?? '' );
 		$sanitized['cache_duration']       = absint( $input['cache_duration'] ?? 86400 );
+		$sanitized['read_more_limit']      = absint( $input['read_more_limit'] ?? 150 );
 		$sanitized['enable_dummy']         = ! empty( $input['enable_dummy'] ) ? 1 : 0;
 		return $sanitized;
 	}
